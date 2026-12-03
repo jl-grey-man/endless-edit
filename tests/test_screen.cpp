@@ -14,7 +14,7 @@ struct Rec {
     static void box(void*, int x, int y, int w, int h, unsigned col) { if (nb < 2048) boxes[nb++] = Box{x, y, w, h, col}; }
     static void text(void*, int, int, const char* s, unsigned, int) { std::strcpy(shown, s); }
 };
-static const unsigned ORANGE = 0xff7a1au, WHITE = 0xffffffu, FADED = 0x6a3612u, LIT = 0x1e2126u;
+static const unsigned ORANGE = 0xff7a1au, WHITE = 0xffffffu, FADED = 0x6a3612u, LIT = 0x1e2126u, PLAY = 0x5a6068u, BEAT = 0x8a8d92u;
 using namespace ee;
 enum { COLS = 48, CELL_W = 10 };                     // the grid at 1/16 (the start)
 
@@ -52,7 +52,7 @@ int main() {
     CHECK(lines == 9);
     // playing shows the step playing
     Seq p; p.clear(); tap(p, 60); tap(p, 62); tap(p, 64);
-    p.play_down(60); Event out[4]; for (int i = 0; i < PULSES_SIXTEENTH + 1; ++i) p.pulse(out);
+    p.play_down(60); Event out[EVENTS_MOST]; for (int i = 0; i < PULSES_SIXTEENTH + 1; ++i) p.pulse(out);
     nb = 0; paint_screen<Rec>(nullptr, p, v, false);
     CHECK(std::strcmp(shown, "2") == 0);
 
@@ -109,6 +109,41 @@ int main() {
     // just after a change: the value's name in place of the step number
     nb = 0; paint_screen<Rec>(nullptr, e8, ev, true);
     CHECK(std::strcmp(shown, "1/8") == 0);
+
+    // while playing: the step playing on a light cell with a white line over it; the number is that step
+    Seq pl; pl.clear(); for (int i = 0; i < 6; ++i) tap(pl, 60 + i);
+    pl.move_cursor(-(int)pl.cursor);
+    pl.play_down(60); for (int i = 0; i < 2 * PULSES_SIXTEENTH + 1; ++i) pl.pulse(out);   // into step 3 (index 2)
+    View pv; pv.top = 0;
+    nb = 0; paint_screen<Rec>(nullptr, pl, pv, false);
+    int cells = 0, over = 0;
+    for (int i = 0; i < nb; ++i) {
+        if (boxes[i].col == PLAY) { cells++; CHECK(boxes[i].x == 2 * CELL_W && boxes[i].w == CELL_W); }
+        if (boxes[i].col == WHITE && boxes[i].h == 2 && boxes[i].w == CELL_W && boxes[i].x == 2 * CELL_W && boxes[i].y == GRID_TOP) over++;
+    }
+    CHECK(cells == 1 && over == 1 && std::strcmp(shown, "3") == 0);
+    // the rows follow the step playing, not the cursor
+    Seq lg; lg.clear(); lg.move_end(5 * COLS); lg.move_cursor(4 * COLS + 2); tap(lg, 60);   // a note on the fifth row
+    lg.move_cursor(-(int)lg.cursor);
+    lg.play_down(60); for (int i = 0; i < (4 * COLS + 2) * PULSES_SIXTEENTH + 1; ++i) lg.pulse(out);
+    View lv; lv.top = 0;
+    nb = 0; paint_screen<Rec>(nullptr, lg, lv, false);
+    CHECK(lv.top == 2);
+    bool cur = false; for (int i = 0; i < nb; ++i) cur = cur || (boxes[i].col == WHITE && boxes[i].w == 8);
+    CHECK(!cur);                                         // the cursor's row (the first) is not shown: no mark
+    // the beats are seen under a note: a tick over each beat that is not a bar, above the note's top
+    Seq bt; bt.clear(); bt.enter_down(60, 100); for (int i = 0; i < 15; ++i) bt.enter_tie(); bt.enter_up();   // a whole bar
+    View bv; bv.top = 0;
+    nb = 0; paint_screen<Rec>(nullptr, bt, bv, false);
+    Box whole; notes(&whole);
+    int ticks = 0; for (int i = 0; i < nb; ++i) if (boxes[i].col == BEAT && boxes[i].h == 3 && boxes[i].y < GRID_TOP + ROW_H && boxes[i].x < 16 * CELL_W) { ++ticks; CHECK(boxes[i].y + 3 <= whole.y); }
+    CHECK(ticks == 3);                                   // beats 2, 3, 4 (beat 1 is the bar line)
+    // a chord: a taller mark, 2 px more a pitch
+    Seq cd; cd.clear(); cd.enter_down(60, 100); cd.enter_down(64, 100); cd.enter_down(67, 100);
+    View cv; cv.top = 0;
+    nb = 0; paint_screen<Rec>(nullptr, cd, cv, false);
+    int tall = 0; for (int i = 0; i < nb; ++i) tall += boxes[i].col == ORANGE && boxes[i].h == 10;
+    CHECK(tall == 1);
 
     if (failures) { std::printf("%d failure(s)\n", failures); return 1; }
     std::printf("ok\n");

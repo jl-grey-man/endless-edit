@@ -1,5 +1,5 @@
 // Host renderer: draws the page with screen.h into a 480x224 image and writes it as PPM (to look at, 2x scaled by the
-// converter). Usage: render <out.ppm> [m|s|0-5[n]] (m: a note picked up, s: scrolled, 0-5: that note value, n: its name shown). The 5x7 text is drawn with a tiny digit font for the beat number.
+// converter). Usage: render <out.ppm> [m|s|p|0-5[n]] (m: a note picked up, s: scrolled, p: playing, 0-5: that note value, n: its name shown). The 5x7 text is drawn with a tiny digit font for the beat number.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -41,11 +41,18 @@ int main(int argc, char** argv) {
         for (int k = 1; k < n[1]; ++k) s.enter_tie();
         s.enter_up();
     }
-    for (int i = 0; i < 12; ++i) s.rest();
+    s.enter_down(60, 100); s.enter_down(64, 100); s.enter_down(67, 100); s.enter_tie(); s.enter_tie();   // a chord, 3 steps
+    s.enter_up(); s.enter_up(); s.enter_up();
+    for (int i = 0; i < 9; ++i) s.rest();
     s.enter_down(60, 100); for (int k = 0; k < 4; ++k) s.enter_tie(); s.enter_up();     // runs over the row end
     ee::View v; v.top = 0;
     if (argc > 2 && argv[2][0] == 'm') { s.move_cursor(-20); s.click(); s.move_cursor(6); }   // a note picked up
     if (argc > 2 && argv[2][0] == 's') s.move_cursor(200 - (int)s.cursor);                  // scrolled past bar 9
+    if (argc > 2 && argv[2][0] == 'p') {                                                     // playing, on step 21
+        ee::Event out[ee::EVENTS_MOST];
+        s.play_down(60);
+        for (int i = 0; i < 20 * ee::PULSES_SIXTEENTH + 1; ++i) s.pulse(out);
+    }
     bool name = false;
     if (argc > 2 && argv[2][0] >= '0' && argv[2][0] <= '5') {                                // a note value, its name shown
         while (s.value > (ee::u32)(argv[2][0] - '0')) s.change_value(-1);

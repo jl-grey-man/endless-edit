@@ -4,21 +4,22 @@ An editable version of the OP-1 field's **endless** step sequencer, as a pack fo
 
 You enter notes exactly like in endless, but you can also **see** every step, move a cursor through the sequence, take notes away, and pick a note up and move it to another step without entering the whole sequence again. The screen shows no pitch, only the steps: bar lines, beats, and where each note lands, so you can see which step is on the beat.
 
-![The sequence: notes on their steps, held notes as one bar, the recorded loop on a lighter ground](screenshots/sequence.png)
+![The sequence: notes on their steps, held notes as one bar, a chord as a taller mark, the recorded loop on a lighter ground](screenshots/sequence.png)
 
 > Screenshots are drawn on a computer by `tests/render.cpp` using the same drawing code (`screen.h`) the pack runs on the device. The OP-1 field screen is 480x224; the images are shown at 2x.
 
 ## Status
 
-Early and experimental. Version 2 (step entry) has been tried on an OP-1 field. Versions 3 and 4 (the free cursor, scrolling rows, moving notes, note value) are built and pass the host tests, but have **not been tested on the device yet**. Use at your own risk; see [Safety](#safety).
+Early and experimental. Version 2 (step entry) has been tried on an OP-1 field. Versions 3 to 5 (the free cursor, scrolling rows, moving notes, note value, chords, the movable end, the playhead) are built and pass the host tests, but have **not been tested on the device yet**. Use at your own risk; see [Safety](#safety).
 
 ## What you see
 
 - The steps in rows of **three bars**, read left to right, top to bottom. A bar is always four beats.
-- A small dot per step, a bigger dot on each beat, a white line at each bar.
-- A note is an orange mark on its step. A note held over several steps is **one** continuous bar.
+- A small dot per step, a bigger dot on each beat, a white line at each bar, and a small tick above each beat so the beats stay visible under a long note.
+- A note is an orange mark on its step. A note held over several steps is **one** continuous bar. A chord is a taller mark (2 px more per note).
 - The recorded sequence (its length, which is the loop that plays) stands on a **slightly lighter ground**.
 - The cursor is a white mark under its step. The big number is the cursor's step (or the step playing).
+- While the sequence plays, the step playing is highlighted (a light cell with a white line above it), and the rows follow it.
 - The rows follow the cursor: when it moves past the last row, everything scrolls up one row.
 
 ## Controls
@@ -28,10 +29,11 @@ Entering works like the built-in endless sequencer:
 | Action | Result |
 | --- | --- |
 | **shift** + key | Writes that note on the cursor's step; the cursor moves on when you let go |
+| **shift** + several keys together | A chord: every key pressed while the first is held lands on the same step (up to 6 notes) |
 | **shift** + key held, then **>** (right arrow) | Makes the note one step longer for every press (one continuous note) |
 | **shift** + **>** | A rest on the cursor's step |
 | **shift** + **<** | Takes the last step away |
-| A key without shift | Plays the sequence while held, transposed so its first note is the key's note. Nothing plays by itself |
+| A key without shift | Plays the sequence while held, transposed so the first note (the lowest of a chord) is the key's note. Nothing plays by itself |
 
 Editing added by endless-edit:
 
@@ -41,11 +43,14 @@ Editing added by endless-edit:
 | **shift** + blue knob | Takes away every note the cursor passes |
 | **shift** (press and release alone) | Takes away the note under the cursor |
 | **Click the blue knob** on a note | Picks the note up. Turn the blue knob to move it, click again to put it down |
+| **Third (grey) knob** | Moves the end of the sequence (its length: the loop and the lit part), a step at a time, at any time, even on an empty sequence. Removing notes leaves the steps lit; only the end, entering past it or shift + < changes the length |
 | **Second (ochre) knob** | Note value (step length): 1/4, 1/8, 1/8T, 1/16 (default), 1/16T, 1/32. The steps stay; only their length changes |
 
 Moving a note: while it is picked up it is shown dimmed where it stands (and still plays there) and white where it will land.
 
 ![A note picked up: dimmed where it stands, white where it will be put down](screenshots/move-note.png)
+
+![Playing: the step playing is highlighted and the number follows it](screenshots/playing.png)
 
 Changing the note value redraws the grid (a bar holds 4, 8, 12, 16, 24 or 32 steps) and shows the value's name for a moment.
 
@@ -96,7 +101,7 @@ tests/run.sh            # all
 tests/run.sh seq        # one of: seq, screen, store
 ```
 
-Draw the screen to an image: `c++ -std=c++11 -o render tests/render.cpp && ./render out.ppm [m|0-5[n]]`.
+Draw the screen to an image: `c++ -std=c++11 -o render tests/render.cpp && ./render out.ppm [m|p|0-5[n]]` (m: a note picked up, p: playing, 0-5: a note value, n: its name shown).
 
 ## Files
 
@@ -104,7 +109,7 @@ Draw the screen to an image: `c++ -std=c++11 -o render tests/render.cpp && ./ren
 | --- | --- |
 | `seq.h` | The sequence: entering, editing, moving notes, note value, playing |
 | `screen.h` | The page (480x224), drawn through a painter shared with the host renderer |
-| `store.h` | The saved file (`EED3`; older `EED2` files are read too) |
+| `store.h` | The saved file (`EED4`, chords included; older `EED3` and `EED2` files are read too) |
 | `endless_edit.cpp` | The pack: open-field's level-5 sequencer callbacks, keys, knobs, saving |
 | `recipe.json`, `endless_edit_card.s` | Pack recipe and its generated card |
 | `tests/` | Host tests and the renderer |

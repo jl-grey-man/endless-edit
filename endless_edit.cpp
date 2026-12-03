@@ -2,14 +2,16 @@
 // upstream examples/echo (same card layout, same thread rules). The sequence's logic is seq.h, the page screen.h, the
 // file store.h; the host tests drive all three. See docs/topics/endless-edit.md.
 //
-// As endless (TE's guide): shift + a key enters its note on the cursor and the cursor moves on at the key's up; holding
-// the key and pressing > makes the note a step longer each time; shift + > a rest; shift + < the last step away; a key
-// without shift plays the sequence while held, transposed so that its first note is the key's note. Nothing plays by
-// itself. The editing added here: the blue knob moves the cursor (with shift: takes away every note it lands on); shift pressed
+// As endless (TE's guide): shift + a key enters its note on the cursor and the cursor moves on at the last key's up;
+// more keys pressed while it is held join it on the same step (a chord, up to 6); holding the keys and pressing > makes
+// the note a step longer each time; shift + > a rest; shift + < the last step away; a key without shift plays the
+// sequence while held, transposed so that its first note's lowest pitch is the key's note. Nothing plays by itself.
+// The editing added here: the blue knob moves the cursor (with shift: takes away every note it lands on); shift pressed
 // and let go alone takes away the note under the cursor; a click of the blue knob on a note picks it up, the knob moves
 // it, a second click puts it down (seq.h). The second (ochre) knob sets the note value (1/4 .. 1/32, as endless's blue
-// knob does; ours is taken by the cursor); its name shows for a moment in place of the step number. The arrow keys are the octave keys, 36 (<) and 37 (>) as the
-// firmware counts its keys: taken only for the uses above, else they go on and shift the octave as usual.
+// knob does; ours is taken by the cursor); its name shows for a moment in place of the step number. The third (grey)
+// knob moves the end of the sequence. The arrow keys are the octave keys, 36 (<) and 37 (>) as the firmware counts its
+// keys: taken only for the uses above, else they go on and shift the octave as usual.
 //
 // Threads (as echo): `key` and the keyboard keys, shift and the arrows in the input function may come on the audio
 // thread; `tick` on the sequencer thread; the knob on the key thread. None of them writes a line. All they share is
@@ -28,7 +30,7 @@ typedef unsigned char u8;
 
 enum { HOSTS = 2, PLACES = 128, PLACE_OF_KEY = 53, SOURCES = 2 };
 enum { KEY_LEVEL_5 = 32, TICK_LEVEL_5 = 32, FRAME_LEVEL_4 = 40, INPUT_LEVEL_4 = 40, ASK = 0, FOLDER = 0, SETTLE_MS = 1000 };
-enum { KEY_LEFT = 36, KEY_RIGHT = 37, KEY_SHIFT = 38, KNOB_BLUE = 0, KNOB_SECOND = 1, CLICK_BLUE = 54, VALUE_SHOWN_MS = 1500, TURNS_MOST = 8, SAID_MOST = 32 };
+enum { KEY_LEFT = 36, KEY_RIGHT = 37, KEY_SHIFT = 38, KNOB_BLUE = 0, KNOB_SECOND = 1, KNOB_THIRD = 2, CLICK_BLUE = 54, VALUE_SHOWN_MS = 1500, TURNS_MOST = 8, SAID_MOST = 32 };
 enum { DID_NOTHING = 0, DID_ENTER = 1, DID_PLAY = 2 };
 
 static const char LOG_FILE[] = "op1f/endless_edit.cpp";            // the log shows "endless_edit"
@@ -73,7 +75,7 @@ static void play(const ee::Event* out, u32 n) {
 static NOINLINE int key_down(Host* h, u32 source, u32 place, const Op1fKey* e) {
     u32 did = DID_NOTHING;
     u32 was = op1f_mask();
-    if (e->shift) {
+    if (e->shift || h->seq.entering) {                    // a key down while entering joins the chord, shift or not
         shift_alone = 0;
         if (h->seq.enter_down(e->note, e->velocity)) did = DID_ENTER;
     } else if (h->seq.play_down(e->note)) {
@@ -87,7 +89,7 @@ static NOINLINE int key_down(Host* h, u32 source, u32 place, const Op1fKey* e) {
 }
 
 static NOINLINE void key_up(Host* h, u32 source, u32 place) {
-    ee::Event out[2];
+    ee::Event out[ee::EVENTS_MOST];
     u32 n = 0, sounded = 0;
     u32 was = op1f_mask();
     u32 did = h->did[source][place];
@@ -133,7 +135,7 @@ extern "C" void endless_edit_run(unsigned host, unsigned how) {
     (void)how;
     if (host >= (u32)HOSTS) return;
     Host* h = &hosts[host];
-    ee::Event out[2];
+    ee::Event out[ee::EVENTS_MOST];
     u32 was = op1f_mask();
     if (!h->started) {
         h->started = 1;
@@ -150,7 +152,7 @@ extern "C" void endless_edit_tick(const Op1fTick* now) OP1F_NAMED("endless_edit_
 extern "C" void endless_edit_tick(const Op1fTick* now) {
     if (now->bytes < (u32)TICK_LEVEL_5 || now->host >= (u32)HOSTS) return;
     Host* h = &hosts[now->host];
-    ee::Event out[2];
+    ee::Event out[ee::EVENTS_MOST];
     u32 was = op1f_mask();
     if (!h->started) {
         h->started = 1;
@@ -189,6 +191,12 @@ static NOINLINE int arrow(Host* h, u32 right, u32 shift) {
     return (int)taken;
 }
 
+static NOINLINE void end_turn(Host* h, int by) {
+    u32 was = op1f_mask();
+    h->seq.move_end(by);
+    op1f_unmask(was);
+}
+
 static NOINLINE void turn(Host* h, int dir, u32 shift) {
     u32 was = op1f_mask();
     h->seq.move_cursor(dir);
@@ -224,6 +232,13 @@ extern "C" int endless_edit_input(const Op1fInput* e) {
     if (!e->mine) return 0;
     Host* h = &hosts[shown_where & 1u];
     u32 shift = e->shift || e->what == (u32)OP1F_DOWN_SHIFT ? 1u : 0u;
+    if (e->what == (u32)OP1F_TURN && e->key == (u32)KNOB_THIRD) {    // the end, a step a detent (at most TURNS_MOST)
+        int steps = e->turn >> 10;
+        if (steps > (int)TURNS_MOST) steps = TURNS_MOST;
+        if (steps < -(int)TURNS_MOST) steps = -(int)TURNS_MOST;
+        if (steps != 0) end_turn(h, steps);
+        return 1;
+    }
     if (e->what == (u32)OP1F_TURN && e->key == (u32)KNOB_SECOND) {   // one value a turn, however far
         if (e->turn >> 10 == 0) return 1;
         value_turn(h, e->turn < 0 ? -1 : 1);
@@ -287,7 +302,7 @@ static NOINLINE void load_host(u32 i) {
     }
     Host* h = &hosts[i];
     u32 was = op1f_mask();
-    h->seq = state.seq;
+    h->seq.copy_from(state.seq);
     h->started = 1;
     op1f_unmask(was);
     op1f_log(3, LOG_FILE, 5, "endless_edit: %s read at the start: %u steps", FILES[i], state.seq.length);
@@ -306,7 +321,7 @@ static NOINLINE void save_host(u32 i, const Op1fFrame* now, u32 on_page) {
         op1f_unmask(was);
         return;
     }
-    state.seq = h->seq;
+    state.seq.copy_from(h->seq);
     op1f_unmask(was);
     u32 words = ee::serialize(state.seq, state.file);
     int answer = op1f_write(&op1f_card_endless_edit, FOLDER, FILES[i], state.file, words << 2);
@@ -351,7 +366,7 @@ extern "C" void endless_edit_frame(const Op1fFrame* now) {
         u32 i = shown_where & 1u;
         Host* h = &hosts[i];
         u32 was = op1f_mask();
-        state.seq = h->seq;
+        state.seq.copy_from(h->seq);
         op1f_unmask(was);
         if (!state.value_known[i] || state.seq.value != state.value_seen[i]) {
             if (state.value_known[i]) state.value_at[i] = now->ms | 1u;   // 0 stays "never"
