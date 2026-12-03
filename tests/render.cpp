@@ -1,5 +1,5 @@
 // Host renderer: draws the page with screen.h into a 480x224 image and writes it as PPM (to look at, 2x scaled by the
-// converter). Usage: render <out.ppm> [m|s|b|l|p|0-5[n]] (m: a note picked up, s: scrolled, b/l: cursor on a beat/bar line, p: playing, 0-5: that note value, n: its name shown). The 5x7 text is drawn with a tiny digit font for the beat number.
+// converter). Usage: render <out.ppm> [m|s|a|b|l|p|0-5[n]] (m: a note picked up, s: scrolled, a: play mode all keys, b/l: cursor on a beat/bar line, p: playing, 0-5: that note value, n: its name shown). The 5x7 text is drawn with a tiny font (digits, / and the letters the page uses).
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -22,7 +22,14 @@ struct HostPainter {
             "01110100011000101110100011000101110", "01110100011000101111000010000101110" };
         for (; *s; ++s, x += 6 * scale) {
             static const char *SLASH = "00001000010001000100010001000010000", *TEE = "11111001000010000100001000010000100";
-            const char* g = *s == '/' ? SLASH : *s == 'T' ? TEE : F[*s - '0'];
+            static const char* LETTERS = "aklesyt ";                  // small letters: the firmware's font has no capitals
+            static const char* L[8] = { "00000000000111000001011111000101111", "10000100001001010100110001010010010",
+                "01100001000010000100001000010001110", "00000000000111010001111111000001110", "00000000000111110000011100000111110",
+                "00000000001000110001011110000101110", "01000010001110001000010000100100110",
+                "00000000000000000000000000000000000" };
+            const char* g = *s == '/' ? SLASH : *s == 'T' ? TEE : 0;
+            for (int k = 0; !g && LETTERS[k]; ++k) if (*s == LETTERS[k]) g = L[k];
+            if (!g) g = F[*s - '0'];
             for (int r = 0; r < 7; ++r) for (int k = 0; k < 5; ++k) if (g[r * 5 + k] == '1') box(c, x + k * scale, y + r * scale, scale, scale, col);
         }
     }
@@ -48,6 +55,7 @@ int main(int argc, char** argv) {
     ee::View v; v.top = 0;
     if (argc > 2 && argv[2][0] == 'm') { s.move_cursor(-20); s.click(); s.move_cursor(6); }   // a note picked up
     if (argc > 2 && argv[2][0] == 's') s.move_cursor(200 - (int)s.cursor);                  // scrolled past bar 9
+    if (argc > 2 && argv[2][0] == 'a') s.change_mode(1);                                     // play mode all keys
     if (argc > 2 && argv[2][0] == 'b') s.move_cursor(52 - (int)s.cursor);                   // cursor on a beat (step 53)
     if (argc > 2 && argv[2][0] == 'l') s.move_cursor(32 - (int)s.cursor);                   // cursor on a bar line (step 33)
     if (argc > 2 && argv[2][0] == 'p') {                                                     // playing, on step 21

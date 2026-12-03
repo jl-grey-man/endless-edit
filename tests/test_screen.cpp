@@ -8,11 +8,14 @@ static int failures = 0;
 
 struct Box { int x, y, w, h; unsigned col; };
 static Box boxes[2048]; static int nb;
-static char shown[16];
+static char shown[16], small[16]; static int small_x, small_y, small_scale;
 struct Rec {
     static unsigned colour(int r, int g, int b) { return ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b; }
     static void box(void*, int x, int y, int w, int h, unsigned col) { if (nb < 2048) boxes[nb++] = Box{x, y, w, h, col}; }
-    static void text(void*, int, int, const char* s, unsigned, int) { std::strcpy(shown, s); }
+    static void text(void*, int x, int y, const char* s, unsigned, int scale) {
+        if (scale == ee::NUMBER_SCALE) { std::strcpy(shown, s); return; }
+        std::strcpy(small, s); small_x = x; small_y = y; small_scale = scale;
+    }
 };
 static const unsigned ORANGE = 0xff7a1au, WHITE = 0xffffffu, FADED = 0x6a3612u, LIT = 0x1e2126u, PLAY = 0x5a6068u, BEAT = 0x8a8d92u, MARKED = 0xffc080u;
 using namespace ee;
@@ -42,6 +45,12 @@ int main() {
     nb = 0; paint_screen<Rec>(nullptr, s, v, false);
     CHECK(marked(nullptr) == 0);
     s.move_cursor(-1);
+
+    // the play mode, small at the bottom left: "last key" at the start, "all keys" after shift + the ochre knob
+    CHECK(std::strcmp(small, "last key") == 0 && small_x < 10 && small_y + 7 * small_scale <= 224 && small_y > NUMBER_Y);
+    { Seq md; md.clear(); md.change_mode(1); View mv; mv.top = 0; nb = 0; paint_screen<Rec>(nullptr, md, mv, false); }
+    CHECK(std::strcmp(small, "all keys") == 0);
+    nb = 0; paint_screen<Rec>(nullptr, s, v, false);
 
     // a note over three steps is ONE bar; no pitch rows: two notes of different pitch on the same row
     tap(s, 60); s.enter_down(72, 100); s.enter_tie(); s.enter_tie(); s.enter_up();

@@ -10,7 +10,7 @@ You enter notes exactly like in endless, but you can also **see** every step, mo
 
 ## Status
 
-Early and experimental. Version 2 (step entry) has been tried on an OP-1 field. Versions 3 to 6 (the free cursor, scrolling rows, moving notes, note value, chords, the movable end, the playhead, the marked beat under the cursor) are built and pass the host tests, but have **not been tested on the device yet**. Use at your own risk; see [Safety](#safety).
+Early and experimental. Version 2 (step entry) has been tried on an OP-1 field. Versions 3 to 7 (the free cursor, scrolling rows, moving notes, note value, chords, the movable end, the playhead, the marked beat under the cursor, the play mode) are built and pass the host tests, but have **not been tested on the device yet**. Use at your own risk; see [Safety](#safety).
 
 ## What you see
 
@@ -20,6 +20,7 @@ Early and experimental. Version 2 (step entry) has been tried on an OP-1 field. 
 - The recorded sequence (its length, which is the loop that plays) stands on a **slightly lighter ground**.
 - The cursor is a white mark under its step. When it stands on a beat or on a bar's first step, that beat's tick or that bar line turns light orange, so you can see where you are. The big number is the cursor's step (or the step playing).
 - While the sequence plays, the step playing is highlighted (a light cell with a white line above it), and the rows follow it.
+- Bottom left, small: the play mode, `last key` or `all keys`.
 - The rows follow the cursor: when it moves past the last row, everything scrolls up one row.
 
 ## Controls
@@ -33,7 +34,7 @@ Entering works like the built-in endless sequencer:
 | **shift** + key held, then **>** (right arrow) | Makes the note one step longer for every press (one continuous note) |
 | **shift** + **>** | A rest on the cursor's step |
 | **shift** + **<** | Takes the last step away |
-| A key without shift | Plays the sequence while held, transposed so the first note (the lowest of a chord) is the key's note. Nothing plays by itself |
+| A key without shift | Plays the sequence while held, transposed so the first note (the lowest of a chord) is the key's note. Nothing plays by itself. What more keys held do is the play mode |
 
 Editing added by endless-edit:
 
@@ -45,6 +46,7 @@ Editing added by endless-edit:
 | **Click the blue knob** on a note | Picks the note up. Turn the blue knob to move it, click again to put it down |
 | **Third (grey) knob** | Moves the end of the sequence (its length: the loop and the lit part), a step at a time, at any time, even on an empty sequence. Removing notes leaves the steps lit; only the end, entering past it or shift + < changes the length |
 | **Second (ochre) knob** | Note value (step length): 1/4, 1/8, 1/8T, 1/16 (default), 1/16T, 1/32. The steps stay; only their length changes |
+| **shift** + ochre knob | Play mode: left = `last key` (default: the key pressed last transposes the one sequence from the next note on), right = `all keys` (every key held plays its own transposed copy at the same time; a key let go stops its copy; all copies share 6 voices) |
 
 Moving a note: while it is picked up it is shown dimmed where it stands (and still plays there) and white where it will land.
 
@@ -56,6 +58,7 @@ Changing the note value redraws the grid (a bar holds 4, 8, 12, 16, 24 or 32 ste
 
 ![Note value 1/8: eight steps a bar](screenshots/note-value-1-8.png)
 ![The note value's name after turning the ochre knob](screenshots/note-value-name.png)
+![Play mode all keys, shown at the bottom left](screenshots/play-mode.png)
 
 The sequence, its cursor and its note value are saved per instrument (synth and drum) in the pack's own folder on the device and come back after a restart.
 
@@ -101,15 +104,15 @@ tests/run.sh            # all
 tests/run.sh seq        # one of: seq, screen, store
 ```
 
-Draw the screen to an image: `c++ -std=c++11 -o render tests/render.cpp && ./render out.ppm [m|p|0-5[n]]` (m: a note picked up, p: playing, 0-5: a note value, n: its name shown).
+Draw the screen to an image: `c++ -std=c++11 -o render tests/render.cpp && ./render out.ppm [m|s|a|b|l|p|0-5[n]]` (m: a note picked up, s: scrolled, a: play mode all keys, b/l: cursor on a beat/bar line, p: playing, 0-5: a note value, n: its name shown).
 
 ## Files
 
 | File | What it is |
 | --- | --- |
-| `seq.h` | The sequence: entering, editing, moving notes, note value, playing |
+| `seq.h` | The sequence: entering, editing, moving notes, note value, playing, play mode |
 | `screen.h` | The page (480x224), drawn through a painter shared with the host renderer |
-| `store.h` | The saved file (`EED4`, chords included; older `EED3` and `EED2` files are read too) |
+| `store.h` | The saved file (`EED5`, chords and play mode included; older `EED4`, `EED3` and `EED2` files are read too) |
 | `endless_edit.cpp` | The pack: open-field's level-5 sequencer callbacks, keys, knobs, saving |
 | `recipe.json`, `endless_edit_card.s` | Pack recipe and its generated card |
 | `tests/` | Host tests and the renderer |

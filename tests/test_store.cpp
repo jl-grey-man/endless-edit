@@ -12,7 +12,7 @@ int main() {
     s.move_cursor(-2);
     u32 w[FILE_WORDS_MOST];
     u32 n = serialize(s, w);
-    CHECK(n == 4 + 5 + 2);                                // a head, a word a step, a word a pitch
+    CHECK(n == 5 + 5 + 2);                                // a head, a word a step, a word a pitch
 
     Seq q; q.clear(); q.enter_down(10, 10); q.enter_up();
     CHECK(deserialize(w, n, q));
@@ -30,17 +30,19 @@ int main() {
     b[1] = w[1]; b[2] = STEPS_MOST; CHECK(!deserialize(b, n, keep)); // cursor past the last step there is room for
     b[2] = 9; { Seq c; c.clear(); CHECK(deserialize(b, n, c) && c.cursor == 9 && c.length == 5); }   // past the end: fine
     b[2] = w[2]; b[3] = VALUES; CHECK(!deserialize(b, n, keep)); // no such note value
+    b[3] = w[3]; b[4] = MODES;  CHECK(!deserialize(b, n, keep)); // no such play mode
+    b[4] = w[4];
     // one-step files, each wrong in one way
     const u32 M = FILE_MAGIC;
-    { u32 f[] = { M, 2, 0, 3, 0, 2 };                                 CHECK(!deserialize(f, 6, keep)); }   // a TIE behind a rest
-    { u32 f[] = { M, 1, 0, 3, 2 };                                    CHECK(!deserialize(f, 5, keep)); }   // a TIE first
-    { u32 f[] = { M, 1, 0, 3, 1 };                                    CHECK(!deserialize(f, 5, keep)); }   // a NOTE of no pitch
-    { u32 f[] = { M, 1, 0, 3, 1u | (1u << 8), 60 };                   CHECK(!deserialize(f, 6, keep)); }   // velocity 0
-    { u32 f[] = { M, 1, 0, 3, 1u | (2u << 8), 60u | (9u << 8), 60u | (9u << 8) }; CHECK(!deserialize(f, 7, keep)); }   // a pitch twice
-    { u32 f[] = { M, 1, 0, 3, 0u | (1u << 8), 60u | (9u << 8) };      CHECK(!deserialize(f, 6, keep)); }   // a rest with a pitch
-    { u32 f[] = { M, 1, 0, 3, 1u | (7u << 8), 1, 2, 3, 4, 5, 6, 7 };  CHECK(!deserialize(f, 12, keep)); }  // 7 pitches
-    { u32 f[] = { M, 1, 0, 3, 3 };                                    CHECK(!deserialize(f, 5, keep)); }   // no such kind
-    { u32 f[] = { M, 1, 0, 3, 1u | (1u << 8), 200u | (9u << 8) };     CHECK(!deserialize(f, 6, keep)); }   // pitch past 127
+    { u32 f[] = { M, 2, 0, 3, 0, 0, 2 };                                 CHECK(!deserialize(f, 7, keep)); }   // a TIE behind a rest
+    { u32 f[] = { M, 1, 0, 3, 0, 2 };                                    CHECK(!deserialize(f, 6, keep)); }   // a TIE first
+    { u32 f[] = { M, 1, 0, 3, 0, 1 };                                    CHECK(!deserialize(f, 6, keep)); }   // a NOTE of no pitch
+    { u32 f[] = { M, 1, 0, 3, 0, 1u | (1u << 8), 60 };                   CHECK(!deserialize(f, 7, keep)); }   // velocity 0
+    { u32 f[] = { M, 1, 0, 3, 0, 1u | (2u << 8), 60u | (9u << 8), 60u | (9u << 8) }; CHECK(!deserialize(f, 8, keep)); }   // a pitch twice
+    { u32 f[] = { M, 1, 0, 3, 0, 0u | (1u << 8), 60u | (9u << 8) };      CHECK(!deserialize(f, 7, keep)); }   // a rest with a pitch
+    { u32 f[] = { M, 1, 0, 3, 0, 1u | (7u << 8), 1, 2, 3, 4, 5, 6, 7 };  CHECK(!deserialize(f, 13, keep)); }  // 7 pitches
+    { u32 f[] = { M, 1, 0, 3, 0, 3 };                                    CHECK(!deserialize(f, 6, keep)); }   // no such kind
+    { u32 f[] = { M, 1, 0, 3, 0, 1u | (1u << 8), 200u | (9u << 8) };     CHECK(!deserialize(f, 7, keep)); }   // pitch past 127
     CHECK(keep.length == 1 && keep.steps[0].pitch[0] == 50);
 
     // a chord is kept whole
@@ -48,19 +50,27 @@ int main() {
     ch.enter_down(60, 100); ch.enter_down(64, 90); ch.enter_down(67, 80); ch.enter_tie();
     ch.enter_up(); ch.enter_up(); ch.enter_up();
     n = serialize(ch, w);
-    CHECK(n == 4 + 2 + 3);
+    CHECK(n == 5 + 2 + 3);
     Seq cr; cr.clear();
     CHECK(deserialize(w, n, cr) && cr.length == 2 && cr.steps[0].count == 3 && cr.steps[0].pitch[2] == 67);
     CHECK(cr.steps[0].velocity[1] == 90 && cr.steps[1].kind == TIE);
 
     Seq e; e.clear();
     n = serialize(e, w);
-    CHECK(n == 4 && deserialize(w, n, keep) && keep.length == 0 && keep.value == (u32)VALUE_START);
+    CHECK(n == 5 && deserialize(w, n, keep) && keep.length == 0 && keep.value == (u32)VALUE_START);
 
     // the note value is kept
     Seq v; v.clear(); v.change_value(-1); v.change_value(-1);   // 1/16 -> 1/8T -> 1/8
     n = serialize(v, w);
     CHECK(deserialize(w, n, keep) && keep.value == 1u);       // two longer than 1/16 (index 3): 1/8 (index 1)
+    // the play mode is kept
+    Seq pm; pm.clear(); pm.change_mode(1);
+    n = serialize(pm, w);
+    CHECK(w[4] == (u32)ALL_KEYS && deserialize(w, n, keep) && keep.mode == (u32)ALL_KEYS);
+    // a version 4 file ("EED4": no play mode word) is still read, as LAST_KEY
+    u32 v4[7] = { 0x34444545u, 2u, 1u, 2u, 1u | (1u << 8), 60u | (100u << 8), 2u };
+    Seq t4; t4.clear(); t4.change_mode(1);
+    CHECK(deserialize(v4, 7, t4) && t4.mode == (u32)LAST_KEY && t4.value == 2u && t4.steps[0].pitch[0] == 60 && t4.steps[1].kind == TIE);
     // a version 2 file ("EED2", no note value word) is still read, at 1/16
     u32 old[5] = { 0x32444545u, 2u, 1u, 1u | (60u << 8) | (100u << 16), 0u };
     Seq o; o.clear();

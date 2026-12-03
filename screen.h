@@ -10,7 +10,8 @@
 // step. While the sequence plays, the step playing stands on a light cell with a white line over it, and the rows
 // follow it instead of the cursor. A note picked up by the knob shows dimmed where it stands and white where it would
 // be put down. Under the rows the big step number: the step playing while the sequence plays, else the cursor's (from
-// 1, as endless counts); for a moment after the note value changed, its name.
+// 1, as endless counts); for a moment after the note value changed, its name. At the bottom left, small, the play
+// mode ("last key" or "all keys").
 //
 // A Painter provides: static void box(void* c, int x, int y, int w, int h, unsigned colour);
 //                     static void text(void* c, int x, int y, const char* s, unsigned colour, int scale);
@@ -22,7 +23,7 @@
 
 namespace ee {
 
-enum { ROWS = 3, BARS_PER_ROW = 3, ROW_H = 30, GRID_TOP = 16, NUMBER_SCALE = 8, NUMBER_Y = 150, SCREEN_W = 480 };
+enum { ROWS = 3, BARS_PER_ROW = 3, ROW_H = 30, GRID_TOP = 16, NUMBER_SCALE = 8, NUMBER_Y = 150, SCREEN_W = 480, MODE_X = 4, MODE_Y = 206, MODE_SCALE = 2 };
 
 inline u32 digits(char* out, u32 n) {                         // by subtraction: nothing is divided
     char d[12];
@@ -150,6 +151,7 @@ void paint_screen(void* c, const Seq& s, View& v, bool show_value) {
     while (shown[n]) ++n;
     int wide = (6 * (int)n - 1) * NUMBER_SCALE;
     P::text(c, SCREEN_W / 2 - wide / 2, NUMBER_Y, shown, orange, NUMBER_SCALE);
+    P::text(c, MODE_X, MODE_Y, mode_name(s.mode), beat, MODE_SCALE);
 }
 
 }  // namespace ee

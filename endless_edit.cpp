@@ -9,7 +9,8 @@
 // The editing added here: the blue knob moves the cursor (with shift: takes away every note it lands on); shift pressed
 // and let go alone takes away the note under the cursor; a click of the blue knob on a note picks it up, the knob moves
 // it, a second click puts it down (seq.h). The second (ochre) knob sets the note value (1/4 .. 1/32, as endless's blue
-// knob does; ours is taken by the cursor); its name shows for a moment in place of the step number. The third (grey)
+// knob does; ours is taken by the cursor); its name shows for a moment in place of the step number. Shift + the ochre
+// knob sets the play mode ("last key" / "all keys": what more keys held do), shown small at the bottom left. The third (grey)
 // knob moves the end of the sequence. The arrow keys are the octave keys, 36 (<) and 37 (>) as the firmware counts its
 // keys: taken only for the uses above, else they go on and shift the octave as usual.
 //
@@ -42,7 +43,7 @@ extern "C" const Op1fCard op1f_card_endless_edit OP1F_NAMED("op1f_card_endless_e
 struct Host {
     ee::Seq seq;
     u8 did[SOURCES][PLACES];                              // `key`'s: what the key's down did (DID_*)
-    u8 sounded[SOURCES][PLACES];                          // `key`'s: the note an entering key sounds, + 1
+    u8 sounded[SOURCES][PLACES];                          // `key`'s: the note of an entering or playing key, + 1
     u32 stops, stops_seen;                                // `run` counts its calls; `key` forgets the held keys when it sees a new count
     u32 started;
 };
@@ -82,7 +83,7 @@ static NOINLINE int key_down(Host* h, u32 source, u32 place, const Op1fKey* e) {
         did = DID_PLAY;
     }
     h->did[source][place] = (u8)did;
-    h->sounded[source][place] = (u8)(did == DID_ENTER ? e->note + 1u : 0u);
+    h->sounded[source][place] = (u8)(did != DID_NOTHING ? e->note + 1u : 0u);
     op1f_unmask(was);
     if (did == DID_ENTER && !op1f_note_on(&op1f_card_endless_edit, e->note, e->velocity, 0)) ++refused;   // heard as it is entered
     return did != DID_NOTHING;
@@ -92,13 +93,13 @@ static NOINLINE void key_up(Host* h, u32 source, u32 place) {
     ee::Event out[ee::EVENTS_MOST];
     u32 n = 0, sounded = 0;
     u32 was = op1f_mask();
-    u32 did = h->did[source][place];
+    u32 did = h->did[source][place], note = h->sounded[source][place];
     h->did[source][place] = DID_NOTHING;
     if (did == DID_ENTER) {
         h->seq.enter_up();
-        sounded = h->sounded[source][place];
-    } else if (did == DID_PLAY) {
-        n = h->seq.play_up(out);
+        sounded = note;
+    } else if (did == DID_PLAY && note) {
+        n = h->seq.play_up(note - 1u, out);
     }
     op1f_unmask(was);
     if (sounded) op1f_note_off(&op1f_card_endless_edit, sounded - 1u, 0);
@@ -210,6 +211,12 @@ static NOINLINE void value_turn(Host* h, int dir) {
     op1f_unmask(was);
 }
 
+static NOINLINE void mode_turn(Host* h, int dir) {
+    u32 was = op1f_mask();
+    h->seq.change_mode(dir);
+    op1f_unmask(was);
+}
+
 static NOINLINE void knob_click(Host* h) {
     u32 was = op1f_mask();
     h->seq.click();
@@ -239,9 +246,10 @@ extern "C" int endless_edit_input(const Op1fInput* e) {
         if (steps != 0) end_turn(h, steps);
         return 1;
     }
-    if (e->what == (u32)OP1F_TURN && e->key == (u32)KNOB_SECOND) {   // one value a turn, however far
+    if (e->what == (u32)OP1F_TURN && e->key == (u32)KNOB_SECOND) {   // one value a turn, however far; with shift the play mode
         if (e->turn >> 10 == 0) return 1;
-        value_turn(h, e->turn < 0 ? -1 : 1);
+        if (shift) mode_turn(h, e->turn < 0 ? -1 : 1);
+        else value_turn(h, e->turn < 0 ? -1 : 1);
         return 1;
     }
     if (e->what == (u32)OP1F_TURN) {

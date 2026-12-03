@@ -83,7 +83,7 @@ int main() {
     CHECK(when_e == 1 * PULSES_SIXTEENTH && when_off_e == 3 * PULSES_SIXTEENTH);   // E sounds two steps, ends at the rest
     CHECK(p.cursor == cursor_before);
     // the last key up stops it and ends what sounds
-    u32 n = p.play_up(out);
+    u32 n = p.play_up(62, out);
     CHECK(p.playing == 0 && n == 1 && out[0].on == 0);
     for (int i = 0; i < 100; ++i) CHECK(p.pulse(out) == 0);
     // nothing to play: the key is left to the instrument
@@ -94,8 +94,8 @@ int main() {
     // two keys held: the second transposes, the first up does not stop it
     p.play_down(60); p.play_down(65);
     CHECK(p.transpose == 5 && p.keys == 2);
-    CHECK(p.play_up(out) == 0 && p.playing == 1);
-    p.play_up(out);
+    CHECK(p.play_up(60, out) == 0 && p.playing == 1);
+    p.play_up(65, out);
     CHECK(p.playing == 0);
 
     // full: 128 steps, then nothing more is entered
@@ -162,7 +162,7 @@ int main() {
     int second = -1;
     for (int t = 0; t < 200 && second < 0; ++t) { u32 k = nv.pulse(out); for (u32 i = 0; i < k; ++i) if (out[i].on && out[i].pitch == 62) second = t; }
     CHECK(second == 48);                                   // the second step begins an eighth (48 pulses) in
-    nv.play_up(out);
+    nv.play_up(60, out);
     CHECK(nv.change_value(-1) && !nv.change_value(-1) && nv.value == 0u && std::string(value_name(0)) == "1/4");
     for (int i = 0; i < 10; ++i) nv.change_value(1);
     CHECK(nv.value == (u32)VALUES - 1 && value_pulses(nv.value) == 12 && value_bar(nv.value) == 32);   // 1/32
@@ -197,7 +197,7 @@ int main() {
     for (int t = 1; t < PULSES_SIXTEENTH; ++t) CHECK(cp.pulse(out) == 0);
     u32 k1 = cp.pulse(out);                                // the rest: all three end
     CHECK(k1 == 3 && !out[0].on && !out[1].on && !out[2].on);
-    CHECK(cp.play_up(out) == 0);
+    CHECK(cp.play_up(62, out) == 0);
     // a chord picked up and put down moves whole
     cp.move_cursor(-(int)cp.cursor); cp.click(); cp.move_cursor(3); cp.click();
     CHECK(cp.steps[0].kind == EMPTY && cp.steps[3].kind == NOTE && cp.steps[3].count == 3 && cp.steps[3].pitch[2] == 67);
@@ -239,8 +239,40 @@ int main() {
     Seq v; v.clear();
     tap(v, 60); u32 v1 = v.version; CHECK(v1 > 0);
     v.move_cursor(-1); CHECK(v.version == v1);
-    v.play_down(60); v.pulse(out); v.play_up(out); CHECK(v.version == v1);
+    v.play_down(60); v.pulse(out); v.play_up(60, out); CHECK(v.version == v1);
     v.remove_at_cursor(); CHECK(v.version > v1);
+
+    // play mode (shift + ochre knob): LAST_KEY at the start, saved as a change; ALL_KEYS: every key its own copy
+    Seq am; am.clear();
+    CHECK(am.mode == (u32)LAST_KEY && !am.change_mode(-1));
+    u32 av = am.version;
+    CHECK(am.change_mode(1) && am.mode == (u32)ALL_KEYS && am.version != av && !am.change_mode(1));
+    tap(am, 60); am.enter_down(64, 100); am.enter_tie(); am.enter_up(); tap(am, 67);       // C, E E, G
+    CHECK(am.play_down(60) && am.play_down(65));                 // two keys before the first pulse: both copies at once
+    u32 a0 = am.pulse(out);
+    CHECK(a0 == 2 && out[0].on && out[0].pitch == 60 && out[1].on && out[1].pitch == 65);
+    for (int t = 1; t < PULSES_SIXTEENTH; ++t) am.pulse(out);
+    u32 a1 = am.pulse(out);                                      // E: C and F end, E and A begin
+    CHECK(a1 == 4 && !out[0].on && !out[1].on && out[2].pitch == 64 && out[3].pitch == 69);
+    u32 a2 = am.play_up(65, out);                                // the F key let go: only its copy's A ends
+    CHECK(a2 == 1 && !out[0].on && out[0].pitch == 69 && am.playing == 1 && am.sounding == 1);
+    for (int t = 1; t < 2 * PULSES_SIXTEENTH; ++t) am.pulse(out);
+    u32 a3 = am.pulse(out);                                      // G: only the C key's copy now
+    CHECK(a3 == 2 && !out[0].on && out[0].pitch == 64 && out[1].on && out[1].pitch == 67);
+    CHECK(am.play_up(60, out) == 1 && am.playing == 0 && am.held == 0);
+    // the copies share six voices, and a pitch already sounding is not doubled
+    Seq vm; vm.clear(); vm.change_mode(1);
+    vm.enter_down(60, 100); vm.enter_down(64, 100); vm.enter_down(67, 100); vm.enter_up(); vm.enter_up(); vm.enter_up();
+    vm.play_down(60); vm.play_down(64); vm.play_down(72);       // C E G, E G# B, C' E' G': E and G twice, nine wanted
+    u32 v0 = vm.pulse(out);
+    CHECK(v0 == (u32)CHORD_MOST && vm.sounding == (u32)CHORD_MOST);
+    bool twice = false;
+    for (u32 i = 0; i < v0; ++i) for (u32 j = i + 1; j < v0; ++j) twice = twice || out[i].pitch == out[j].pitch;
+    CHECK(!twice);
+    // LAST_KEY as before: the second key transposes, one copy
+    Seq lm; lm.clear(); tap(lm, 60);
+    lm.play_down(60); lm.play_down(65);
+    CHECK(lm.pulse(out) == 1 && out[0].pitch == 65);
 
     if (failures) { std::printf("%d failure(s)\n", failures); return 1; }
     std::printf("ok\n");

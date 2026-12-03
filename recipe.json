@@ -1,7 +1,7 @@
 {
-  "about": "The OP-1 endless sequencer made editable (level 5): shift + key enters a note on the cursor, > while held makes it longer, a key without shift plays the sequence transposed; the blue knob moves the cursor (shift alone or shift + knob takes notes away, a knob click picks a note up and puts it down), the ochre knob sets the note value, the grey knob moves the end; keys held together while entering make a chord.",
+  "about": "The OP-1 endless sequencer made editable (level 5): shift + key enters a note on the cursor, > while held makes it longer, a key without shift plays the sequence transposed; the blue knob moves the cursor (shift alone or shift + knob takes notes away, a knob click picks a note up and puts it down), the ochre knob sets the note value, shift + the ochre knob sets the play mode (last key or all keys), the grey knob moves the end; keys held together while entering make a chord.",
   "name": "endless_edit",
-  "version": 6,
+  "version": 7,
   "interface": 1,
   "build": "build_s1_endless_edit",
   "sources": [
