@@ -10,7 +10,7 @@ You enter notes exactly like in endless, but you can also **see** every step, mo
 
 ## Status
 
-Early and experimental. Version 2 (step entry) has been tried on an OP-1 field. Versions 3 to 5 (the free cursor, scrolling rows, moving notes, note value, chords, the movable end, the playhead) are built and pass the host tests, but have **not been tested on the device yet**. Use at your own risk; see [Safety](#safety).
+Early and experimental. Version 2 (step entry) has been tried on an OP-1 field. Versions 3 to 6 (the free cursor, scrolling rows, moving notes, note value, chords, the movable end, the playhead, the marked beat under the cursor) are built and pass the host tests, but have **not been tested on the device yet**. Use at your own risk; see [Safety](#safety).
 
 ## What you see
 
@@ -18,7 +18,7 @@ Early and experimental. Version 2 (step entry) has been tried on an OP-1 field. 
 - A small dot per step, a bigger dot on each beat, a white line at each bar, and a small tick above each beat so the beats stay visible under a long note.
 - A note is an orange mark on its step. A note held over several steps is **one** continuous bar. A chord is a taller mark (2 px more per note).
 - The recorded sequence (its length, which is the loop that plays) stands on a **slightly lighter ground**.
-- The cursor is a white mark under its step. The big number is the cursor's step (or the step playing).
+- The cursor is a white mark under its step. When it stands on a beat or on a bar's first step, that beat's tick or that bar line turns light orange, so you can see where you are. The big number is the cursor's step (or the step playing).
 - While the sequence plays, the step playing is highlighted (a light cell with a white line above it), and the rows follow it.
 - The rows follow the cursor: when it moves past the last row, everything scrolls up one row.
 
