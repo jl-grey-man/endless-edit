@@ -1,0 +1,61 @@
+// Host renderer: draws the page with screen.h into a 480x224 image and writes it as PPM (to look at, 2x scaled by the
+// converter). Usage: render <out.ppm> [m|s|0-5[n]] (m: a note picked up, s: scrolled, 0-5: that note value, n: its name shown). The 5x7 text is drawn with a tiny digit font for the beat number.
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include "../screen.h"
+
+static unsigned char img[224][480][3];
+
+struct HostPainter {
+    static unsigned colour(int r, int g, int b) { return ((unsigned)r << 16) | ((unsigned)g << 8) | (unsigned)b; }
+    static void box(void*, int x, int y, int w, int h, unsigned col) {
+        for (int j = y; j < y + h; ++j) for (int i = x; i < x + w; ++i) {
+            if (i < 0 || j < 0 || i >= 480 || j >= 224) continue;
+            img[j][i][0] = (col >> 16) & 255; img[j][i][1] = (col >> 8) & 255; img[j][i][2] = col & 255;
+        }
+    }
+    static void text(void* c, int x, int y, const char* s, unsigned col, int scale) {
+        static const char* F[10] = { "01110100011001110101110011000101110", "00100011000010000100001000010001110",
+            "01110100010000100010001000100011111", "11110000010000101110000010000111110", "00010001100101010010111110001000010",
+            "11111100001111000001000010000111110", "01110100001000011110100011000101110", "11111000010001000100010000100001000",
+            "01110100011000101110100011000101110", "01110100011000101111000010000101110" };
+        for (; *s; ++s, x += 6 * scale) {
+            static const char *SLASH = "00001000010001000100010001000010000", *TEE = "11111001000010000100001000010000100";
+            const char* g = *s == '/' ? SLASH : *s == 'T' ? TEE : F[*s - '0'];
+            for (int r = 0; r < 7; ++r) for (int k = 0; k < 5; ++k) if (g[r * 5 + k] == '1') box(c, x + k * scale, y + r * scale, scale, scale, col);
+        }
+    }
+};
+
+int main(int argc, char** argv) {
+    if (argc < 2) return 2;
+    ee::Seq s;
+    s.clear();
+    // a demo sequence: single notes, a note held over 3 steps, rests, a note held across the end of row one
+    const int seq[][2] = { {60,1},{62,1},{64,3},{0,0},{67,1},{0,0},{65,2},{64,1},{60,1},{0,0},{0,0},{62,4},{60,1},{64,1},{67,1},{72,6},
+                           {0,0},{70,1},{69,1},{67,2},{65,1},{64,1},{62,1},{60,2} };
+    for (auto& n : seq) {
+        if (!n[1]) { s.rest(); continue; }
+        s.enter_down((ee::u32)n[0], 100);
+        for (int k = 1; k < n[1]; ++k) s.enter_tie();
+        s.enter_up();
+    }
+    for (int i = 0; i < 12; ++i) s.rest();
+    s.enter_down(60, 100); for (int k = 0; k < 4; ++k) s.enter_tie(); s.enter_up();     // runs over the row end
+    ee::View v; v.top = 0;
+    if (argc > 2 && argv[2][0] == 'm') { s.move_cursor(-20); s.click(); s.move_cursor(6); }   // a note picked up
+    if (argc > 2 && argv[2][0] == 's') s.move_cursor(200 - (int)s.cursor);                  // scrolled past bar 9
+    bool name = false;
+    if (argc > 2 && argv[2][0] >= '0' && argv[2][0] <= '5') {                                // a note value, its name shown
+        while (s.value > (ee::u32)(argv[2][0] - '0')) s.change_value(-1);
+        while (s.value < (ee::u32)(argv[2][0] - '0')) s.change_value(1);
+        name = argv[2][1] == 'n';
+    }
+    ee::paint_screen<HostPainter>(nullptr, s, v, name);
+    FILE* f = std::fopen(argv[1], "wb");
+    std::fprintf(f, "P6\n480 224\n255\n");
+    std::fwrite(img, 1, sizeof img, f);
+    std::fclose(f);
+    return 0;
+}

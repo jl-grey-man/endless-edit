@@ -1,0 +1,187 @@
+// Host tests for seq.h, written from the user's description of endless (2026-12-03) and TE's endless guide.
+#include <cstdio>
+#include <string>
+#include "../seq.h"
+
+static int failures = 0;
+#define CHECK(c) do { if (!(c)) { std::printf("FAIL line %d: %s\n", __LINE__, #c); ++failures; } } while (0)
+using namespace ee;
+
+static void tap(Seq& s, u32 pitch) { s.enter_down(pitch, 100); s.enter_up(); }
+
+int main() {
+    Seq s; s.clear();
+    Event out[4];
+
+    // nothing runs by itself: pulses with no key held play nothing and move nothing
+    for (int i = 0; i < 500; ++i) CHECK(s.pulse(out) == 0);
+    CHECK(s.cursor == 0 && s.length == 0);
+
+    // "press and release: the note lands on 1, the step moves on to 2; press again: the note on 2, it counts on to 3"
+    tap(s, 60);
+    CHECK(s.length == 1 && s.steps[0].kind == NOTE && s.steps[0].pitch == 60 && s.cursor == 1);
+    tap(s, 62);
+    CHECK(s.length == 2 && s.steps[1].pitch == 62 && s.cursor == 2);
+
+    // "hold a note and press right twice: the note over 3, 4 and 5 without a break"
+    CHECK(s.enter_down(64, 90));
+    CHECK(s.enter_tie() && s.enter_tie());
+    CHECK(s.cursor == 2);                                  // the cursor moves at the up
+    CHECK(s.enter_up() && s.cursor == 5 && s.length == 5);
+    CHECK(s.steps[2].kind == NOTE && s.steps[3].kind == TIE && s.steps[4].kind == TIE && s.steps[4].pitch == 64);
+    CHECK(s.note_of(4) == 2 && s.note_of(3) == 2);
+    CHECK(!s.enter_tie());                                 // > with no key held is no tie
+
+    // shift + > a rest; shift + < the last step away
+    CHECK(s.rest() && s.length == 6 && s.steps[5].kind == EMPTY && s.cursor == 6);
+    CHECK(s.delete_last() && s.length == 5 && s.cursor == 5);
+
+    // the cursor: moved by the knob, past the sequence's end too ("even the ones without a note"); nothing changes
+    CHECK(s.move_cursor(-10) && s.cursor == 0);
+    CHECK(!s.move_cursor(-1));
+    CHECK(s.move_cursor(100) && s.cursor == 100 && s.length == 5);
+    CHECK(s.move_cursor(5000) && s.cursor == (u32)STEPS_MOST - 1 && !s.move_cursor(1));
+    s.move_cursor(-(int)STEPS_MOST); s.move_cursor(5);
+
+    // overwriting a step inside a long note cuts the note there
+    s.move_cursor(-2);                                     // on step 4 (index 3), a TIE of the long note
+    tap(s, 67);
+    CHECK(s.steps[2].kind == NOTE && s.steps[3].kind == NOTE && s.steps[3].pitch == 67 && s.steps[4].kind == EMPTY);
+    CHECK(s.cursor == 4);
+
+    // shift alone: the note under the cursor away (the whole of a long note, wherever the cursor is on it)
+    Seq t; t.clear();
+    tap(t, 60); t.enter_down(62, 100); t.enter_tie(); t.enter_tie(); t.enter_up(); tap(t, 64);
+    t.move_cursor(-2);                                     // on the middle TIE of the long note
+    CHECK(t.remove_at_cursor());
+    CHECK(t.steps[1].kind == EMPTY && t.steps[2].kind == EMPTY && t.steps[3].kind == EMPTY && t.steps[4].kind == NOTE);
+    CHECK(t.length == 5);                                  // the steps stay: the timing of what follows does not move
+    CHECK(!t.remove_at_cursor());                          // nothing there any more
+
+    // shift + knob: every note the cursor lands on away
+    Seq u; u.clear();
+    for (int i = 0; i < 6; ++i) tap(u, 60 + i);
+    u.move_cursor(-100);
+    for (int i = 0; i < 3; ++i) { u.move_cursor(1); u.remove_at_cursor(); }
+    CHECK(u.steps[0].kind == NOTE && u.steps[1].kind == EMPTY && u.steps[2].kind == EMPTY && u.steps[3].kind == EMPTY && u.steps[4].kind == NOTE);
+
+    // playing: a key plays the sequence with its note as the first note; it does not move the cursor
+    Seq p; p.clear();
+    tap(p, 60); p.enter_down(64, 100); p.enter_tie(); p.enter_up(); p.rest(); tap(p, 67);   // C, E E, rest, G
+    u32 cursor_before = p.cursor;
+    CHECK(p.play_down(62));                                // D: transpose +2
+    int ons = 0, first = -1, when_e = -1, when_off_e = -1, t0 = 0;
+    for (; t0 < 5 * PULSES_SIXTEENTH; ++t0) {
+        u32 n = p.pulse(out);
+        for (u32 i = 0; i < n; ++i) {
+            if (out[i].on) { ++ons; if (first < 0) first = out[i].pitch; if (out[i].pitch == 66) when_e = t0; }
+            else { if (out[i].pitch == 66) when_off_e = t0; }
+        }
+    }
+    CHECK(first == 62);                                    // the first note is the key's note
+    CHECK(ons == 3);                                       // C, E (once: held over two steps), G
+    CHECK(when_e == 1 * PULSES_SIXTEENTH && when_off_e == 3 * PULSES_SIXTEENTH);   // E sounds two steps, ends at the rest
+    CHECK(p.cursor == cursor_before);
+    // the last key up stops it and ends what sounds
+    u32 n = p.play_up(out);
+    CHECK(p.playing == 0 && n == 1 && out[0].on == 0);
+    for (int i = 0; i < 100; ++i) CHECK(p.pulse(out) == 0);
+    // nothing to play: the key is left to the instrument
+    Seq e; e.clear();
+    CHECK(!e.play_down(60));
+    e.rest(); CHECK(!e.play_down(60));
+
+    // two keys held: the second transposes, the first up does not stop it
+    p.play_down(60); p.play_down(65);
+    CHECK(p.transpose == 5 && p.keys == 2);
+    CHECK(p.play_up(out) == 0 && p.playing == 1);
+    p.play_up(out);
+    CHECK(p.playing == 0);
+
+    // full: 128 steps, then nothing more is entered
+    Seq f; f.clear();
+    for (int i = 0; i < STEPS_MOST; ++i) tap(f, 60);
+    CHECK(f.length == (u32)STEPS_MOST && !f.enter_down(60, 100) && !f.rest());
+
+    // a note entered past the end ("a note on bar 7"): the sequence grows to it, the steps between are rests
+    Seq g; g.clear();
+    tap(g, 60);
+    g.move_cursor(6 * 16 - 1);                             // the first step of bar 7
+    tap(g, 62);
+    CHECK(g.length == 6 * 16 + 1 && g.steps[96].kind == NOTE && g.steps[50].kind == EMPTY && g.cursor == 97);
+    CHECK(g.rest() && g.length == 98);
+
+    // the knob's click: on a note picks it up, the knob moves it, a second click puts it down there
+    Seq m; m.clear();
+    tap(m, 60); m.enter_down(64, 90); m.enter_tie(); m.enter_tie(); m.enter_up(); tap(m, 67);   // C, E E E, G (steps 0..4)
+    m.move_cursor(-3);                                     // on the middle of E
+    u32 before = m.version;
+    CHECK(m.click() && m.moving && m.cursor == 1 && m.span == 3);   // the cursor goes to the note's start
+    CHECK(m.version == before);                            // nothing changed yet: it still plays where it stood
+    CHECK(!m.enter_down(70, 100) && !m.rest() && !m.delete_last() && !m.remove_at_cursor());
+    m.move_cursor(8);                                      // E to steps 9..11, past the end
+    CHECK(m.click() && !m.moving);
+    CHECK(m.steps[1].kind == EMPTY && m.steps[2].kind == EMPTY && m.steps[3].kind == EMPTY);
+    CHECK(m.steps[9].kind == NOTE && m.steps[9].pitch == 64 && m.steps[9].velocity == 90);
+    CHECK(m.steps[10].kind == TIE && m.steps[11].kind == TIE && m.length == 12);
+    CHECK(m.steps[0].kind == NOTE && m.steps[4].kind == NOTE && m.steps[4].pitch == 67);
+    CHECK(m.version > before);
+    // put down over another note: E onto step 3 covers G (step 4); the note before (C) is not touched
+    m.move_cursor(1);                                      // on E's middle (step 10)
+    m.click(); CHECK(m.cursor == 9);
+    m.move_cursor(-6);                                     // to step 3: E over 3..5
+    m.click();
+    CHECK(m.steps[3].kind == NOTE && m.steps[3].pitch == 64 && m.steps[4].kind == TIE && m.steps[5].kind == TIE);
+    CHECK(m.steps[6].kind == EMPTY && m.steps[9].kind == EMPTY && m.steps[0].pitch == 60);
+    // put down inside a long note: that note ends before it, its ties beyond become rests
+    Seq k; k.clear();
+    k.enter_down(60, 100); for (int i = 0; i < 5; ++i) k.enter_tie(); k.enter_up(); tap(k, 70);   // C over 0..5, A# on 6
+    k.move_cursor(-1); k.click();                          // on 6: A# picked up
+    k.move_cursor(-4);                                     // to step 2
+    k.click();
+    CHECK(k.steps[0].kind == NOTE && k.steps[1].kind == TIE && k.steps[2].kind == NOTE && k.steps[2].pitch == 70);
+    CHECK(k.steps[3].kind == EMPTY && k.steps[5].kind == EMPTY && k.steps[6].kind == EMPTY);
+    // a click on nothing does nothing; a picked-up note put back where it stood changes nothing
+    Seq z; z.clear(); z.rest();
+    z.move_cursor(-1); CHECK(!z.click() && !z.moving);
+    tap(m, 0); m.move_cursor(-(int)m.cursor); u32 vz = m.version;
+    CHECK(m.click() && m.click() && m.version == vz);
+    // a picked-up note goes no further than its whole length fits
+    Seq q; q.clear(); q.enter_down(60, 100); q.enter_tie(); q.enter_up();
+    q.move_cursor(-2); q.click(); q.move_cursor(5000);
+    CHECK(q.cursor == (u32)STEPS_MOST - 2);
+
+    // the note value: 1/16 at the start; a step lasts its pulses (96 to a beat); the steps stay when it changes
+    Seq nv; nv.clear();
+    CHECK(nv.value == (u32)VALUE_START && value_pulses(nv.value) == 24 && value_bar(nv.value) == 16);
+    tap(nv, 60); tap(nv, 62);
+    u32 vv = nv.version;
+    CHECK(nv.change_value(-1) && nv.change_value(-1) && value_pulses(nv.value) == 48 && value_bar(nv.value) == 8);   // 1/8
+    CHECK(nv.version > vv && nv.length == 2 && nv.steps[1].pitch == 62);
+    nv.play_down(60);
+    int second = -1;
+    for (int t = 0; t < 200 && second < 0; ++t) { u32 k = nv.pulse(out); for (u32 i = 0; i < k; ++i) if (out[i].on && out[i].pitch == 62) second = t; }
+    CHECK(second == 48);                                   // the second step begins an eighth (48 pulses) in
+    nv.play_up(out);
+    CHECK(nv.change_value(-1) && !nv.change_value(-1) && nv.value == 0u && std::string(value_name(0)) == "1/4");
+    for (int i = 0; i < 10; ++i) nv.change_value(1);
+    CHECK(nv.value == (u32)VALUES - 1 && value_pulses(nv.value) == 12 && value_bar(nv.value) == 32);   // 1/32
+    // shortened mid-step: the step ends at once instead of running on
+    Seq sh; sh.clear(); tap(sh, 60); tap(sh, 62); for (int i = 0; i < 3; ++i) sh.change_value(-1);   // 1/4
+    sh.play_down(60); for (int t = 0; t < 50; ++t) sh.pulse(out);
+    for (int i = 0; i < 3; ++i) sh.change_value(1);    // 1/16 while 50 pulses into a step of 96
+    int at = -1;
+    for (int t = 0; t < 5 && at < 0; ++t) { u32 k = sh.pulse(out); for (u32 i = 0; i < k; ++i) if (out[i].on && out[i].pitch == 62) at = t; }
+    CHECK(at == 1);                                        // the pulse after: the next step
+
+    // version moves with every change of the steps, not with the cursor or playing
+    Seq v; v.clear();
+    tap(v, 60); u32 v1 = v.version; CHECK(v1 > 0);
+    v.move_cursor(-1); CHECK(v.version == v1);
+    v.play_down(60); v.pulse(out); v.play_up(out); CHECK(v.version == v1);
+    v.remove_at_cursor(); CHECK(v.version > v1);
+
+    if (failures) { std::printf("%d failure(s)\n", failures); return 1; }
+    std::printf("ok\n");
+    return 0;
+}

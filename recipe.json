@@ -1,0 +1,45 @@
+{
+  "about": "The OP-1 endless sequencer made editable (level 5): shift + key enters a note on the cursor, > while held makes it longer, a key without shift plays the sequence transposed; the blue knob moves the cursor (shift alone or shift + knob takes notes away, a knob click picks a note up and puts it down), the ochre knob sets the note value.",
+  "name": "endless_edit",
+  "version": 4,
+  "interface": 1,
+  "build": "build_s1_endless_edit",
+  "sources": [
+    "../../endless-edit/endless_edit.cpp",
+    "../../endless-edit/endless_edit_card.s"
+  ],
+  "works_with": [],
+  "serves": [],
+  "exports": [],
+  "pictures": [],
+  "card": {
+    "level": 5,
+    "frame": "endless_edit_frame",
+    "pick": null,
+    "pictures": false,
+    "input": "endless_edit_input",
+    "folders": [
+      {
+        "shown": false
+      }
+    ],
+    "asks": [
+      {
+        "kind": "sequencer",
+        "name": "endless_edit",
+        "synth_only": false,
+        "all_midi": true,
+        "shown": "endless_edit_shown",
+        "tick": "endless_edit_tick",
+        "key": "endless_edit_key",
+        "run": "endless_edit_run",
+        "octave": null,
+        "playing": null
+      }
+    ]
+  },
+  "marks": [],
+  "named": true,
+  "sum": true,
+  "path": null
+}
