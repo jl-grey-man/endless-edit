@@ -14,7 +14,7 @@ struct Rec {
     static void box(void*, int x, int y, int w, int h, unsigned col) { if (nb < 2048) boxes[nb++] = Box{x, y, w, h, col}; }
     static void text(void*, int, int, const char* s, unsigned, int) { std::strcpy(shown, s); }
 };
-static const unsigned ORANGE = 0xff7a1au, WHITE = 0xffffffu, FADED = 0x6a3612u, LIT = 0x1e2126u, PLAY = 0x5a6068u, BEAT = 0x8a8d92u;
+static const unsigned ORANGE = 0xff7a1au, WHITE = 0xffffffu, FADED = 0x6a3612u, LIT = 0x1e2126u, PLAY = 0x5a6068u, BEAT = 0x8a8d92u, MARKED = 0xffc080u;
 using namespace ee;
 enum { COLS = 48, CELL_W = 10 };                     // the grid at 1/16 (the start)
 
@@ -30,6 +30,18 @@ int main() {
     CHECK(notes(nullptr) == 0 && std::strcmp(shown, "1") == 0);
     bool cursor = false; for (int i = 0; i < nb; ++i) cursor = cursor || (boxes[i].col == WHITE && boxes[i].w == 8 && boxes[i].x == 1 && boxes[i].y < GRID_TOP + ROW_H);
     CHECK(cursor);
+
+    // the cursor on a bar line: that line light orange; on a beat: its dot and tick; between beats: nothing
+    auto marked = [](int* bar_line) { int n = 0; for (int i = 0; i < nb; ++i) if (boxes[i].col == MARKED) { ++n; if (bar_line && boxes[i].w == 2 && boxes[i].h == 22) *bar_line = boxes[i].x; } return n; };
+    int line_x = -1;
+    CHECK(marked(&line_x) == 2 && line_x == 0);           // step 1: the bar line and the beat dot under it
+    s.move_cursor(4);                                    // step 5: the second beat
+    nb = 0; paint_screen<Rec>(nullptr, s, v, false);
+    line_x = -1; CHECK(marked(&line_x) == 2 && line_x == -1);   // dot and tick, no bar line
+    s.move_cursor(-3);                                   // step 2: no beat
+    nb = 0; paint_screen<Rec>(nullptr, s, v, false);
+    CHECK(marked(nullptr) == 0);
+    s.move_cursor(-1);
 
     // a note over three steps is ONE bar; no pitch rows: two notes of different pitch on the same row
     tap(s, 60); s.enter_down(72, 100); s.enter_tie(); s.enter_tie(); s.enter_up();

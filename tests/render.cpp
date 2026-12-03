@@ -1,5 +1,5 @@
 // Host renderer: draws the page with screen.h into a 480x224 image and writes it as PPM (to look at, 2x scaled by the
-// converter). Usage: render <out.ppm> [m|s|p|0-5[n]] (m: a note picked up, s: scrolled, p: playing, 0-5: that note value, n: its name shown). The 5x7 text is drawn with a tiny digit font for the beat number.
+// converter). Usage: render <out.ppm> [m|s|b|l|p|0-5[n]] (m: a note picked up, s: scrolled, b/l: cursor on a beat/bar line, p: playing, 0-5: that note value, n: its name shown). The 5x7 text is drawn with a tiny digit font for the beat number.
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -48,6 +48,8 @@ int main(int argc, char** argv) {
     ee::View v; v.top = 0;
     if (argc > 2 && argv[2][0] == 'm') { s.move_cursor(-20); s.click(); s.move_cursor(6); }   // a note picked up
     if (argc > 2 && argv[2][0] == 's') s.move_cursor(200 - (int)s.cursor);                  // scrolled past bar 9
+    if (argc > 2 && argv[2][0] == 'b') s.move_cursor(52 - (int)s.cursor);                   // cursor on a beat (step 53)
+    if (argc > 2 && argv[2][0] == 'l') s.move_cursor(32 - (int)s.cursor);                   // cursor on a bar line (step 33)
     if (argc > 2 && argv[2][0] == 'p') {                                                     // playing, on step 21
         ee::Event out[ee::EVENTS_MOST];
         s.play_down(60);

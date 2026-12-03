@@ -4,8 +4,9 @@
 // past the last row shown, the rows move up one (the top one leaves the screen); before the first, down one. The
 // sequence itself (its steps, rests included) stands on a slightly lighter ground, so its length - the loop - is seen;
 // the cursor may stand past it, on unlit steps. Each step a dot (a bigger one on each beat, and a tick above the line on
-// each beat, seen even under a note); a note an orange mark on its step (a chord a taller one: 2 px more a pitch), a
-// note held over several steps ONE continuous bar; a white bar line at each bar; the cursor a white mark under its
+// each beat, seen even under a note); a white bar line at each bar; the beat's dot and tick, or the bar line, light
+// orange while the cursor is on it (to see where it is). A note an orange mark on its step (a chord a taller one: 2 px
+// more a pitch), a note held over several steps ONE continuous bar; the cursor a white mark under its
 // step. While the sequence plays, the step playing stands on a light cell with a white line over it, and the rows
 // follow it instead of the cursor. A note picked up by the knob shows dimmed where it stands and white where it would
 // be put down. Under the rows the big step number: the step playing while the sequence plays, else the cursor's (from
@@ -94,6 +95,7 @@ void paint_screen(void* c, const Seq& s, View& v, bool show_value) {
     const unsigned dim = P::colour(0x33, 0x36, 0x3b), beat = P::colour(0x8a, 0x8d, 0x92), white = P::colour(0xff, 0xff, 0xff);
     const unsigned lit = P::colour(0x1e, 0x21, 0x26), lit_dim = P::colour(0x48, 0x4b, 0x50);
     const unsigned orange = P::colour(0xff, 0x7a, 0x1a), faded = P::colour(0x6a, 0x36, 0x12), play = P::colour(0x5a, 0x60, 0x68);
+    const unsigned marked = P::colour(0xff, 0xc0, 0x80);         // light orange: the beat or bar the cursor is on
     const Layout L(s.value);
     const int half = L.cell() >> 1;
     const bool playing = s.playing && s.pos < s.length;
@@ -115,12 +117,13 @@ void paint_screen(void* c, const Seq& s, View& v, bool show_value) {
             u32 i = first + col;
             if (i >= (u32)STEPS_MOST) break;
             int x = L.x(col);
+            const bool here = i == s.cursor;                   // the cursor on a beat or a bar: its mark light orange
             if (in_beat == 0) {
-                P::box(c, x + half - 2, mid - 2, 4, 4, beat);
-                if (in_bar != 0) P::box(c, x + half - 1, mid - 12, 2, 3, beat);   // over a note's top: always seen
+                P::box(c, x + half - 2, mid - 2, 4, 4, here ? marked : beat);
+                if (in_bar != 0) P::box(c, x + half - 1, mid - 12, 2, 3, here ? marked : beat);   // over a note's top: always seen
             }
             else P::box(c, x + half - 1, mid - 1, 2, 2, i < s.length ? lit_dim : dim);
-            if (in_bar == 0) P::box(c, x, mid - 11, 2, 22, white);
+            if (in_bar == 0) P::box(c, x, mid - 11, 2, 22, here ? marked : white);
             if (++in_beat == L.beat) in_beat = 0;
             if (++in_bar == L.bar) in_bar = 0;
         }
