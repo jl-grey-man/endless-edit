@@ -10,7 +10,7 @@ You enter notes exactly like in endless, but you can also **see** every step, mo
 
 ## Status
 
-Early and experimental. Version 2 (step entry) has been tried on an OP-1 field. Versions 3 to 7 (the free cursor, scrolling rows, moving notes, note value, chords, the movable end, the playhead, the marked beat under the cursor, the play mode) are built and pass the host tests, but have **not been tested on the device yet**. Use at your own risk; see [Safety](#safety).
+Early and experimental. Use at your own risk; see [Safety](#safety).
 
 ## What you see
 
